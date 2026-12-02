@@ -34,8 +34,6 @@ export default function TeamCard({
 }) {
   const { t, getTeamName } = useLanguage();
   const [isPrevRoster, setPrevRoster] = useState(false); // 기본 Expected (예측)
-  const [showAllCoaches, setShowAllCoaches] = useState(false);
-  const [showAllSubs, setShowAllSubs] = useState(false);
 
   const activeRoster = isPrevRoster ? teamRoster : expectedRoster;
 
@@ -373,54 +371,6 @@ export default function TeamCard({
           })}
         </AnimatePresence>
       </div>
-
-      {/* Subs / Reserve Strip */}
-      {subPlayers.length > 0 && (
-        <div className='relative px-2.5 sm:px-4 pb-2.5 sm:pb-3 pt-1 border-t border-[#2b3139]/40'>
-          <div className='flex items-center gap-2'>
-            <span className='text-[9px] font-mono font-bold text-[#707a8a] uppercase tracking-wider shrink-0'>
-              SUB
-            </span>
-            <div className='flex gap-1 min-w-0 flex-nowrap overflow-hidden'>
-              {subPlayers.slice(0, 2).map((sub) => (
-                <span
-                  key={sub.id}
-                  className='inline-flex items-center gap-1 text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#0b0e11] border border-[#2b3139] text-[#b7bdc6] shrink-0'
-                >
-                  <span className='text-[#707a8a] font-bold'>
-                    {sub.position}
-                  </span>
-                  <span className='text-white font-semibold'>{sub.name}</span>
-                </span>
-              ))}
-              {subPlayers.length > 2 && (
-                <button
-                  type='button'
-                  onClick={() => setShowAllSubs(!showAllSubs)}
-                  className='text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-[#2b3139] hover:bg-[#3a414c] text-[#FCD535] shrink-0 transition-colors'
-                >
-                  {showAllSubs ? "×" : `+${subPlayers.length - 2}`}
-                </button>
-              )}
-            </div>
-          </div>
-          {showAllSubs && subPlayers.length > 2 && (
-            <div className='absolute left-3 right-3 bottom-full mb-1 z-30 rounded-lg bg-[#181a20] border border-[#2b3139] shadow-xl p-2.5 flex flex-wrap gap-1.5'>
-              {subPlayers.map((sub) => (
-                <span
-                  key={sub.id}
-                  className='inline-flex items-center gap-1 text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#0b0e11] border border-[#2b3139] text-[#b7bdc6]'
-                >
-                  <span className='text-[#707a8a] font-bold'>
-                    {sub.position}
-                  </span>
-                  <span className='text-white font-semibold'>{sub.name}</span>
-                </span>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
     </div>
   );
 }
