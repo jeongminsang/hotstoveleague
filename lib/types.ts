@@ -52,6 +52,10 @@ export interface Rumor {
   summary_en?: string | null;
   summary_zh?: string | null;
   player_id: number | null;
+  player_slug?: string | null;
+  coach_id?: number | null;
+  entity_type?: "PLAYER" | "COACH" | string | null;
+  source_key?: string | null;
   target_team_id: number | null;
   confidence: number;
   post_url: string | null;
