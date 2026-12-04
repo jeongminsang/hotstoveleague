@@ -6,10 +6,12 @@ interface VisitStats {
   today_uniques: number;
   today_views: number;
   total_uniques: number;
+  unavailable?: boolean;
 }
 
 export default function VisitorCounter() {
   const [stats, setStats] = useState<VisitStats | null>(null);
+  const [unavailable, setUnavailable] = useState(false);
 
   useEffect(() => {
     async function trackVisit() {
@@ -18,7 +20,6 @@ export default function VisitorCounter() {
         const storageKey = `hsl_visited_${todayStr}`;
         const hasVisitedToday = Boolean(localStorage.getItem(storageKey));
 
-        // Send POST to record visit (isUnique = true if first visit today)
         const res = await fetch("/api/visit", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -26,24 +27,29 @@ export default function VisitorCounter() {
         });
 
         if (res.ok) {
-          const data = await res.json();
+          const data: VisitStats = await res.json();
+          if (data.unavailable) {
+            setUnavailable(true);
+            return;
+          }
           setStats(data);
           if (!hasVisitedToday) {
             localStorage.setItem(storageKey, "1");
           }
+        } else {
+          setUnavailable(true);
         }
-      } catch (err) {
-        // Fallback default
-        setStats({
-          today_uniques: 3,
-          today_views: 12,
-          total_uniques: 34,
-        });
+      } catch {
+        setUnavailable(true);
       }
     }
 
     trackVisit();
   }, []);
+
+  if (unavailable) {
+    return null;
+  }
 
   return (
     <div className="flex items-center gap-2 text-[11px] font-mono text-[#707a8a] bg-[#181a20] px-2.5 py-1 rounded-md border border-[#2b3139] shadow-sm">
@@ -64,4 +70,3 @@ export default function VisitorCounter() {
     </div>
   );
 }
-

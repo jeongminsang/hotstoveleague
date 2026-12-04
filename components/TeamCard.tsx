@@ -6,7 +6,6 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Player, Team, Coach } from "@/lib/types";
 import { useLanguage } from "./language-provider";
 import { ExternalLink } from "lucide-react";
-import { PREDICTED_PLAYER_OVERRIDES } from "@/lib/rumors-data";
 import { getDisplayRealName } from "@/lib/korean-romanization";
 
 const positions: Array<Player["position"]> = [
@@ -254,23 +253,14 @@ export default function TeamCard({
         <AnimatePresence mode='wait'>
           {positions.map((pos) => {
             const player = startersByPos.get(pos);
-            const override = player?.slug
-              ? PREDICTED_PLAYER_OVERRIDES[player.slug.toLowerCase()]
-              : undefined;
 
             const hasActiveRumorOrConfirm = Boolean(
-              override || (player && player.status && player.status !== "STAY"),
+              player && player.status && player.status !== "STAY",
             );
             const isConfirmed = player?.status === "CONFIRMED";
-            const isRumored =
-              player?.status === "RUMORED" ||
-              (override && override.predicted_team_id === team.id);
-            const confidence = override
-              ? override.confidence
-              : player?.confidence;
-            const sourceUrl = override
-              ? override.source_url
-              : player?.source_url;
+            const isRumored = player?.status === "RUMORED";
+            const confidence = player?.confidence;
+            const sourceUrl = player?.source_url;
 
             // From previous team short name
             const prevTeam = player?.current_team_id

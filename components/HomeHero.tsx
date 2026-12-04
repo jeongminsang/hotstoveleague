@@ -3,7 +3,14 @@
 import { useLanguage } from "./language-provider";
 import { TrendingUp, Users, ShieldAlert, Award } from "lucide-react";
 
-export default function HomeHero() {
+export interface HomeHeroStats {
+  trackedTeams: number;
+  leagueCount: number;
+  confirmedCount: number;
+  activeRumorsCount: number;
+}
+
+export default function HomeHero({ stats }: { stats?: HomeHeroStats }) {
   const { t } = useLanguage();
 
   return (
@@ -39,7 +46,9 @@ export default function HomeHero() {
             <span className="truncate">{t("statTrackedTeams")}</span>
             <Users className="w-3.5 h-3.5 text-[#FCD535] shrink-0 ml-1" />
           </div>
-          <div className="text-xl sm:text-2xl font-bold text-white binance-num">34</div>
+          <div className="text-xl sm:text-2xl font-bold text-white binance-num">
+            {stats ? stats.trackedTeams : "-"}
+          </div>
           <div className="text-[9px] sm:text-[10px] text-[#0ecb81] font-mono mt-0.5 truncate">
             {t("statTrackedTeamsSub")}
           </div>
@@ -50,7 +59,9 @@ export default function HomeHero() {
             <span className="truncate">{t("statConfirmed")}</span>
             <Award className="w-3.5 h-3.5 text-[#0ecb81] shrink-0 ml-1" />
           </div>
-          <div className="text-xl sm:text-2xl font-bold text-[#0ecb81] binance-num">100%</div>
+          <div className="text-xl sm:text-2xl font-bold text-[#0ecb81] binance-num">
+            {stats ? stats.confirmedCount : "-"}
+          </div>
           <div className="text-[9px] sm:text-[10px] text-[#707a8a] font-mono mt-0.5 truncate">
             {t("statConfirmedSub")}
           </div>
@@ -61,7 +72,9 @@ export default function HomeHero() {
             <span className="truncate">{t("statLeaks")}</span>
             <TrendingUp className="w-3.5 h-3.5 text-[#FCD535] shrink-0 ml-1" />
           </div>
-          <div className="text-xl sm:text-2xl font-bold text-[#FCD535] binance-num">ACTIVE</div>
+          <div className="text-xl sm:text-2xl font-bold text-[#FCD535] binance-num">
+            {stats ? stats.activeRumorsCount : "-"}
+          </div>
           <div className="text-[9px] sm:text-[10px] text-[#707a8a] font-mono mt-0.5 truncate">
             {t("statLeaksSub")}
           </div>

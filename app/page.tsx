@@ -4,12 +4,7 @@ import { Team, Player, Rumor, Coach } from "@/lib/types";
 import RosterViewer from "@/components/RosterViewer";
 import RumorFeed from "@/components/RumorFeed";
 import HomeHero from "@/components/HomeHero";
-import {
-  INITIAL_RUMORS,
-  PREDICTED_PLAYER_OVERRIDES,
-  MISSING_LPL_TEAMS,
-  MISSING_LPL_PLAYERS,
-} from "@/lib/rumors-data";
+import { INITIAL_RUMORS } from "@/lib/rumors-data";
 import { GLOBAL_COACHES, PREDICTED_COACH_OVERRIDES } from "@/lib/coaches-data";
 
 export const revalidate = 60;
@@ -61,16 +56,7 @@ export default async function Index() {
       .limit(20),
   ]);
 
-  const rawTeams = (teamsData as Team[]) || [];
-  const existingTeamShorts = new Set(
-    rawTeams.map((t) => t.short_name.toUpperCase())
-  );
-  const teams: Team[] = [
-    ...rawTeams,
-    ...MISSING_LPL_TEAMS.filter(
-      (mt) => !existingTeamShorts.has(mt.short_name.toUpperCase())
-    ),
-  ];
+  const teams: Team[] = (teamsData as Team[]) || [];
   const rawPlayers = (playersData as Player[]) || [];
   const rawDbCoaches = (coachesData as Coach[]) || [];
   const dbCoachTeamIds = new Set(rawDbCoaches.map((c) => c.team_id));
@@ -155,8 +141,8 @@ export default async function Index() {
   const rawRumors = (rumorsData as Rumor[]) || [];
 
   // 1. 한화생명(HLE, id: 3) 정글러가 구버전 DB에서 Peanut으로 남아있을 경우 Kanavi(서진혁)로 즉시 보정
-  // 2. 1순위 PREDICTED_PLAYER_OVERRIDES, 2순위 DB players 레코드의 predicted_team_id / 루머 반영, 3순위 원래 소속팀 유지
-  const mappedPlayers: Player[] = rawPlayers
+  // 2. DB players 레코드의 predicted_team_id / 루머 반영, 미정 시 원래 소속팀 유지
+  const players: Player[] = rawPlayers
     .filter((raw) => (raw.slug || raw.name || "").toLowerCase() !== "piero")
     .map((raw) => {
       const p: Player =
@@ -170,18 +156,6 @@ export default async function Index() {
               real_name: "Seo Jin-hyeok",
             }
           : raw;
-
-      const slugKey = (p.slug || p.name || "").toLowerCase();
-      const override = PREDICTED_PLAYER_OVERRIDES[slugKey];
-      if (override) {
-        return {
-          ...p,
-          predicted_team_id: override.predicted_team_id,
-          confidence: override.confidence,
-          status: override.status,
-          source_url: override.source_url,
-        };
-      }
 
       // DB에 수집·승인된 최신 루머로 predicted_team_id나 status가 업데이트된 경우 그대로 우선 채택
       if (
@@ -206,98 +180,18 @@ export default async function Index() {
       };
     });
 
-  // DB에 아직 추가 전인 신규/복귀 찌라시 선수(Deft, Hype, 3XA, Zicssi, SlowQ, Aetinoth, Fleshy, Noah) 자동 보강
-  const extraPlayers: Player[] = [
-    {
-      id: 9001,
-      slug: "deft",
-      name: "Deft",
-      real_name: "Kim Hyeok-gyu",
-      position: "BOT",
-      current_team_id: null,
-      predicted_team_id: 9,
-      is_starter: false,
-      confidence: 94,
-      status: "RUMORED",
-      source_url: PREDICTED_PLAYER_OVERRIDES.deft?.source_url,
-    },
-    {
-      id: 9003,
-      slug: "hype",
-      name: "Hype",
-      real_name: "Byun Jeong-hyeon",
-      position: "BOT",
-      current_team_id: 28,
-      predicted_team_id: 28,
-      is_starter: true,
-      confidence: 98,
-      status: "CONFIRMED",
-      source_url: PREDICTED_PLAYER_OVERRIDES.hype?.source_url,
-    },
-    {
-      id: 9004,
-      slug: "3xa",
-      name: "3XA",
-      real_name: "Thomas Foucou",
-      position: "BOT",
-      current_team_id: null,
-      predicted_team_id: 27,
-      is_starter: false,
-      confidence: 95,
-      status: "RUMORED",
-      source_url: PREDICTED_PLAYER_OVERRIDES["3xa"]?.source_url,
-    },
-    {
-      id: 9005,
-      slug: "zicssi",
-      name: "Zicssi",
-      real_name: "Léo-Paulurez",
-      position: "JGL",
-      current_team_id: null,
-      predicted_team_id: 27,
-      is_starter: false,
-      confidence: 95,
-      status: "RUMORED",
-      source_url: PREDICTED_PLAYER_OVERRIDES.zicssi?.source_url,
-    },
-    {
-      id: 9006,
-      slug: "slowq",
-      name: "SlowQ",
-      real_name: "Yasin Koca",
-      position: "MID",
-      current_team_id: 27,
-      predicted_team_id: 27,
-      is_starter: false,
-      confidence: 95,
-      status: "CONFIRMED",
-      source_url: PREDICTED_PLAYER_OVERRIDES.slowq?.source_url,
-    },
-    {
-      id: 9007,
-      slug: "aetinoth",
-      name: "Aetinoth",
-      real_name: "berat",
-      position: "BOT",
-      current_team_id: null,
-      predicted_team_id: 29,
-      is_starter: false,
-      confidence: 82,
-      status: "RUMORED",
-      source_url: PREDICTED_PLAYER_OVERRIDES.aetinoth?.source_url,
-    },
-  ];
-
-  const existingSlugs = new Set(
-    mappedPlayers.map((p) => (p.slug || p.name || "").toLowerCase())
-  );
-  const allExtraPlayers = [...extraPlayers, ...MISSING_LPL_PLAYERS];
-  const players: Player[] = [
-    ...mappedPlayers,
-    ...allExtraPlayers.filter(
-      (ep) => !existingSlugs.has((ep.slug || ep.name || "").toLowerCase())
-    ),
-  ];
+  const confirmedCount =
+    players.filter((p) => p.status === "CONFIRMED").length +
+    expectedCoaches.filter((c) => c.status === "CONFIRMED").length;
+  const activeRumorsCount =
+    players.filter((p) => p.status === "RUMORED").length +
+    expectedCoaches.filter((c) => c.status === "RUMORED").length;
+  const heroStats = {
+    trackedTeams: teams.length,
+    leagueCount: new Set(teams.map((t) => t.league).filter(Boolean)).size || 6,
+    confirmedCount,
+    activeRumorsCount,
+  };
 
   const seedByPostId = new Map(INITIAL_RUMORS.map((sr) => [sr.post_id, sr]));
   // DB에 저장된 루머가 있으면 이를 직접 사용하되, 혹시 누락된 메타데이터가 있다면 seed 데이터로 보강
@@ -353,7 +247,7 @@ export default async function Index() {
     <div className="w-full flex flex-col items-center gap-8 py-4">
       {/* 1. 상단 히어로 & 실시간 루머 타임라인 */}
       <div className="w-full max-w-5xl flex flex-col gap-4 items-center">
-        <HomeHero />
+        <HomeHero stats={heroStats} />
 
         <RumorFeed initialRumors={rumors} />
       </div>

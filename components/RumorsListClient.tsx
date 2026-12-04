@@ -27,10 +27,12 @@ export default function RumorsListClient({
   dbRumors = [],
   teams = [],
   players = [],
+  accuracyStats,
 }: {
   dbRumors: Rumor[];
   teams: Team[];
   players: Player[];
+  accuracyStats?: { overallAccuracy: number | null; resolvedCount: number };
 }) {
   const { t, language } = useLanguage();
   const [selectedLeague, setSelectedLeague] = useState<string>("ALL");
@@ -152,7 +154,16 @@ export default function RumorsListClient({
         <div className="hidden sm:flex items-center gap-3 shrink-0">
           <div className="p-2.5 sm:p-3 rounded-lg bg-[#1e2329] border border-[#2b3139] text-right">
             <div className="text-[10px] text-[#707a8a] font-mono uppercase">{t("accuracyRate")}</div>
-            <div className="text-base sm:text-lg font-bold text-[#0ecb81] binance-num">94.8%</div>
+            <div className="text-base sm:text-lg font-bold text-[#0ecb81] binance-num">
+              {accuracyStats?.overallAccuracy != null
+                ? `${accuracyStats.overallAccuracy}%`
+                : "N/A"}
+            </div>
+            {accuracyStats && accuracyStats.resolvedCount > 0 && (
+              <div className="text-[9px] text-[#707a8a] font-mono">
+                {accuracyStats.resolvedCount} verified
+              </div>
+            )}
           </div>
         </div>
       </div>
