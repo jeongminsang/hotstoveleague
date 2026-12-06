@@ -91,6 +91,7 @@ export async function runWeiboDirectHarvest(env: Env): Promise<{
   const targets = [...WEIBO_INSIDER_TARGETS, ...officialSlice];
 
   const matchedPosts: RealNewsItem[] = [];
+  const officialPostIds = new Set<string>();
   const cutoffMs = Date.now() - 3 * 24 * 60 * 60 * 1000;
 
   for (const target of targets) {
@@ -122,8 +123,12 @@ export async function runWeiboDirectHarvest(env: Env): Promise<{
         if (!isNaN(createdDate.getTime()) && createdDate.getTime() < cutoffMs) continue;
 
         const bid = mblog.bid || mblog.mblogid || mblog.id;
+        const postId = `wb-${target.uid}-${bid}`;
+        if (target.isOfficialTeam) {
+          officialPostIds.add(postId);
+        }
         matchedPosts.push({
-          id: `wb-${target.uid}-${bid}`,
+          id: postId,
           title: text.slice(0, 220),
           link: `https://weibo.com/${target.uid}/${bid}`,
           pubDate: !isNaN(createdDate.getTime()) ? createdDate.toISOString() : new Date().toISOString(),
@@ -162,9 +167,16 @@ export async function runWeiboDirectHarvest(env: Env): Promise<{
   for (const post of unseenPosts) {
     const parsed = await parseRealNewsWithGemini(env.GEMINI_API_KEY, post);
     if (parsed) {
+      const isOfficial = officialPostIds.has(post.id);
+      if (!isOfficial) {
+        // Tier 2 Weibo insiders are capped at 75 confidence and never auto-published as CONFIRMED
+        parsed.confidence = Math.min(parsed.confidence ?? 75, 75);
+      }
       candidates.push(parsed);
-      const pubOk = await autoPublishCandidateDraft(env, parsed);
-      if (pubOk) autoPublished++;
+      if (isOfficial) {
+        const pubOk = await autoPublishCandidateDraft(env, parsed);
+        if (pubOk) autoPublished++;
+      }
     }
   }
 

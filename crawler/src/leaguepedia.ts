@@ -107,6 +107,70 @@ function resolveTier(sourceSite: string, status: string) {
   return { status: "RUMORED", confidence: 75, autoPublish: false };
 }
 
+async function resolveBestSourceUrl(
+  rawSource: string,
+  playerName: string,
+  playerSlug: string,
+  idx: number,
+  oembedCache: Map<string, string>,
+  budget: { remaining: number }
+): Promise<string | null> {
+  const entries = (rawSource || "")
+    .split(":::")
+    .map((part) => {
+      const pieces = part.split(";;;");
+      return {
+        url: (pieces[0] || "").trim(),
+        meta: pieces.slice(1).join(" ").toLowerCase(),
+      };
+    })
+    .filter((e) => e.url.startsWith("http"));
+
+  if (entries.length === 0) return null;
+  if (entries.length === 1) return entries[0].url;
+
+  const lowerName = playerName.toLowerCase();
+  const byMetaOrSlug = entries.find(
+    (e) =>
+      e.url.toLowerCase().includes(playerSlug) ||
+      e.meta.includes(playerSlug) ||
+      (lowerName.length >= 2 && e.meta.includes(lowerName))
+  );
+  if (byMetaOrSlug) return byMetaOrSlug.url;
+
+  for (const e of entries) {
+    const isTweet = e.url.includes("x.com/") || e.url.includes("twitter.com/");
+    if (!isTweet) continue;
+
+    let cached = oembedCache.get(e.url);
+    if (cached === undefined) {
+      if (budget.remaining <= 8) continue;
+      budget.remaining--;
+      try {
+        const resp = await fetch(
+          `https://publish.twitter.com/oembed?url=${encodeURIComponent(e.url)}&omit_script=true`,
+          { headers: { "User-Agent": "Mozilla/5.0 (compatible; HotStoveLeagueBot/1.0)" } }
+        );
+        if (resp.ok) {
+          const json = (await resp.json()) as { html?: string };
+          cached = (json.html || "").toLowerCase();
+        } else {
+          cached = "";
+        }
+      } catch {
+        cached = "";
+      }
+      oembedCache.set(e.url, cached);
+    }
+
+    if (cached && ((lowerName.length >= 2 && cached.includes(lowerName)) || cached.includes(playerSlug))) {
+      return e.url;
+    }
+  }
+
+  return entries[Math.min(idx, entries.length - 1)].url;
+}
+
 async function publishEventWithFallback(
   env: Env,
   params: {
@@ -129,6 +193,7 @@ async function publishEventWithFallback(
     summaryEn: string;
     summaryZh: string;
     publishedAt: string;
+    skipRosterUpdate?: boolean;
   }
 ): Promise<boolean> {
   const headers = {
@@ -146,24 +211,36 @@ async function publishEventWithFallback(
     const dupRows = (await dupRes.json()) as any[];
     if (Array.isArray(dupRows) && dupRows.length > 0) return false;
 
-    // Update or insert coach
+    // Update or insert coach (guard against Leave/lower-tier overwrites)
     const cRes = await fetch(
-      `${env.SUPABASE_URL}/rest/v1/coaches?name=ilike.${encodeURIComponent(params.playerName)}&select=id,status,confidence`,
+      `${env.SUPABASE_URL}/rest/v1/coaches?name=ilike.${encodeURIComponent(params.playerName)}&select=id,status,confidence,predicted_team_id,team_id`,
       { headers }
     );
     const coaches = (await cRes.json()) as any[];
     if (Array.isArray(coaches) && coaches.length > 0) {
-      await fetch(`${env.SUPABASE_URL}/rest/v1/coaches?id=eq.${coaches[0].id}`, {
-        method: "PATCH",
-        headers,
-        body: JSON.stringify({
-          predicted_team_id: params.targetTeamId,
-          status: params.status,
-          confidence: params.confidence,
-          source_url: params.postUrl,
-        }),
-      });
-    } else if (params.targetTeamId) {
+      const existing = coaches[0];
+      const hasActiveMove =
+        existing.predicted_team_id !== null &&
+        (existing.status === "CONFIRMED" || existing.status === "RUMORED");
+      const isExistingConfirmed = existing.status === "CONFIRMED" && (existing.confidence ?? 0) >= 100;
+      const shouldUpdateCoach =
+        !params.skipRosterUpdate &&
+        !(params.status === "FA" && hasActiveMove) &&
+        !(params.status !== "CONFIRMED" && isExistingConfirmed);
+
+      if (shouldUpdateCoach) {
+        await fetch(`${env.SUPABASE_URL}/rest/v1/coaches?id=eq.${existing.id}`, {
+          method: "PATCH",
+          headers,
+          body: JSON.stringify({
+            predicted_team_id: params.targetTeamId,
+            status: params.status,
+            confidence: params.confidence,
+            source_url: params.postUrl,
+          }),
+        });
+      }
+    } else if (params.targetTeamId && !params.skipRosterUpdate) {
       await fetch(`${env.SUPABASE_URL}/rest/v1/coaches`, {
         method: "POST",
         headers,
@@ -205,6 +282,62 @@ async function publishEventWithFallback(
       }),
     });
     return rInsert.ok;
+  }
+
+  // Player roster protection: never overwrite CONFIRMED or active Join moves with FA Leave or <100 rumors
+  if (params.skipRosterUpdate || params.status === "FA" || params.confidence < 100) {
+    const pRes = await fetch(
+      `${env.SUPABASE_URL}/rest/v1/players?slug=eq.${encodeURIComponent(params.playerSlug)}&select=id,status,confidence,current_team_id,predicted_team_id`,
+      { headers }
+    );
+    const players = (await pRes.json()) as any[];
+    if (Array.isArray(players) && players.length > 0) {
+      const existing = players[0];
+      const hasOtherMove =
+        existing.predicted_team_id !== null &&
+        existing.predicted_team_id !== existing.current_team_id &&
+        (existing.status === "CONFIRMED" || existing.status === "RUMORED");
+      const isExistingConfirmed = existing.status === "CONFIRMED" && (existing.confidence ?? 0) >= 100;
+
+      if (
+        params.skipRosterUpdate ||
+        (params.status === "FA" && hasOtherMove) ||
+        (params.confidence < 100 && isExistingConfirmed)
+      ) {
+        const dupRes = await fetch(
+          `${env.SUPABASE_URL}/rest/v1/rumors?post_id=eq.${encodeURIComponent(params.postId)}&select=id`,
+          { headers }
+        );
+        const dupRows = (await dupRes.json()) as any[];
+        if (Array.isArray(dupRows) && dupRows.length > 0) return false;
+
+        const rInsert = await fetch(`${env.SUPABASE_URL}/rest/v1/rumors`, {
+          method: "POST",
+          headers,
+          body: JSON.stringify({
+            post_id: params.postId,
+            entity_type: "PLAYER",
+            player_id: existing.id,
+            player_slug: params.playerSlug,
+            player_name: params.playerName,
+            current_team_short: params.currentTeamShort,
+            target_team_id: params.targetTeamId,
+            target_team_short: params.targetTeamShort,
+            league: params.league,
+            confidence: params.confidence,
+            source: params.source.slice(0, 20),
+            author: params.author,
+            post_url: params.postUrl,
+            raw_text: params.rawText,
+            summary: params.summary,
+            summary_en: params.summaryEn,
+            summary_zh: params.summaryZh,
+            published_at: params.publishedAt,
+          }),
+        });
+        return rInsert.ok;
+      }
+    }
   }
 
   const res = await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/publish_transfer_event`, {
@@ -432,37 +565,55 @@ export async function runLeaguepediaAutoPublish(env: Env): Promise<{
   });
   if (chResp.ok) {
     const chData: { cargoquery?: Array<{ title: Record<string, string> }> } = await chResp.json();
+    const rawItems = chData.cargoquery || [];
+    // Process Join/Re-sign before Leave so same-batch transfers are never clobbered by FA departures
+    const sortedItems = [...rawItems].sort((a, b) => {
+      const aLeave = a.title.Direction === "Leave" ? 1 : 0;
+      const bLeave = b.title.Direction === "Leave" ? 1 : 0;
+      return aLeave - bLeave;
+    });
+    const joinedSlugs = new Set<string>();
     const groupCounters = new Map<string, number>();
-    for (const item of chData.cargoquery || []) {
-      if (subrequestBudget <= 0) break;
+    const oembedCache = new Map<string, string>();
+    const budget = { remaining: subrequestBudget };
+
+    for (const item of sortedItems) {
+      if (budget.remaining <= 0) break;
       const t = item.title;
       const teamInfo = TEAM_NAME_TO_SHORT[t.Team];
       if (!teamInfo) continue;
 
       const playerName = cleanPlayerName(t.Player || "");
       const playerSlug = toSlug(playerName);
-      const sourceUrls = (t.Source || "")
-        .split(":::")
-        .map((part) => part.split(";;;")[0].trim())
-        .filter((u) => u.startsWith("http"));
-      if (sourceUrls.length === 0) continue;
-
       const dateStr = (t["Date Sort"] || since).slice(0, 10);
       const isLeave = t.Direction === "Leave";
+      if (!isLeave) {
+        joinedSlugs.add(playerSlug);
+      }
+
       const groupKey = `${dateStr}:${teamInfo.short}:${t.Direction}`;
       const idx = groupCounters.get(groupKey) || 0;
       groupCounters.set(groupKey, idx + 1);
 
-      const matchedBySlug = sourceUrls.find((u) => u.toLowerCase().includes(playerSlug));
-      const sourceUrl = matchedBySlug || sourceUrls[Math.min(idx, sourceUrls.length - 1)];
       const { entityType, position } = normalizeRole(t.Role);
       const postId = `lp-official-${dateStr}-${playerSlug}-${teamInfo.short.toLowerCase()}-${isLeave ? "fa" : "join"}`;
       if (existingPostIds.has(postId)) {
         skipped++;
         continue;
       }
+
+      const sourceUrl = await resolveBestSourceUrl(
+        t.Source || "",
+        playerName,
+        playerSlug,
+        idx,
+        oembedCache,
+        budget
+      );
+      if (!sourceUrl) continue;
+
       existingPostIds.add(postId);
-      subrequestBudget--;
+      budget.remaining--;
 
       const ok = await publishEventWithFallback(env, {
         postId,
@@ -492,6 +643,7 @@ export async function runLeaguepediaAutoPublish(env: Env): Promise<{
           ? `[官宣] ${teamInfo.short} 正式宣布与 ${playerName} 结束合约 (FA)。`
           : `[官宣] ${teamInfo.short} 正式宣布签下/续约 ${playerName}。`,
         publishedAt: `${dateStr}T12:00:00+09:00`,
+        skipRosterUpdate: isLeave && joinedSlugs.has(playerSlug),
       });
       if (ok) published++;
     }
