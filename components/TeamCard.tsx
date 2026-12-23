@@ -56,13 +56,15 @@ export default function TeamCard({
     if (confDiff !== 0) return confDiff;
     return (b.is_starter ? 1 : 0) - (a.is_starter ? 1 : 0);
   };
+  const playersByPos = new Map<string, Player[]>();
   const startersByPos = new Map<string, Player | undefined>();
   for (const pos of positions) {
-    const starter = activeRoster
+    const sorted = activeRoster
       .filter((p) => p.position === pos)
-      .sort(sortRoster)[0];
-    startersByPos.set(pos, starter);
-    if (starter) starterIds.add(starter.id);
+      .sort(sortRoster);
+    playersByPos.set(pos, sorted);
+    startersByPos.set(pos, sorted[0]);
+    if (sorted[0]) starterIds.add(sorted[0].id);
   }
   const subPlayers = activeRoster.filter((p) => !starterIds.has(p.id));
   const activeCoaches = isPrevRoster
@@ -252,20 +254,18 @@ export default function TeamCard({
       <div className='p-2.5 sm:p-4 divide-y divide-[#2b3139]/60'>
         <AnimatePresence mode='wait'>
           {positions.map((pos) => {
-            const player = startersByPos.get(pos);
-
-            const hasActiveRumorOrConfirm = Boolean(
-              player && player.status && player.status !== "STAY",
-            );
-            const isConfirmed = player?.status === "CONFIRMED";
-            const isRumored = player?.status === "RUMORED";
-            const confidence = player?.confidence;
-            const sourceUrl = player?.source_url;
-
-            // From previous team short name
+            const posPlayers = playersByPos.get(pos) || [];
+            const player = posPlayers[0];
             const prevTeam = player?.current_team_id
               ? allTeams.find((t) => t.id === player.current_team_id)
               : undefined;
+
+            const getStatusTextColor = (p: Player) => {
+              if (isPrevRoster) return "text-white";
+              if (p.status === "CONFIRMED") return "text-[#0ecb81]";
+              if (p.status === "RUMORED") return "text-[#FCD535]";
+              return "text-white";
+            };
 
             return (
               <motion.div
@@ -276,22 +276,49 @@ export default function TeamCard({
                 transition={{ duration: 0.15 }}
                 className='py-2 sm:py-2.5 flex items-center justify-between gap-2'
               >
-                {/* Position Badge & Player Name */}
-                <div className='flex items-center gap-2 sm:gap-2.5 min-w-0 truncate'>
+                {/* Position Badge & Player Names (Starter · Sub...) */}
+                <div className='flex items-center gap-2 sm:gap-2.5 min-w-0 w-full'>
                   <span className='w-7 sm:w-8 text-[10px] sm:text-[11px] font-mono font-bold text-[#707a8a] px-1 py-0.5 rounded bg-[#0b0e11] text-center border border-[#2b3139] shrink-0'>
                     {pos}
                   </span>
 
-                  {player ? (
-                    <div className='flex items-center gap-1.5 sm:gap-2 truncate'>
-                      <span className='font-bold text-xs sm:text-sm text-white tracking-tight truncate'>
-                        {player.name}
-                      </span>
-                      {player.real_name && (
-                        <span className='text-[11px] sm:text-xs text-[#707a8a] hidden md:inline truncate'>
-                          ({getDisplayRealName(player.real_name)})
-                        </span>
-                      )}
+                  {posPlayers.length > 0 ? (
+                    <div className='flex items-center gap-1.5 min-w-0 flex-1'>
+                      <div className='flex items-center gap-1 min-w-0 overflow-x-auto whitespace-nowrap [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]'>
+                        {posPlayers.map((p, idx) => {
+                          const className = `tracking-tight ${
+                            idx === 0
+                              ? "font-bold text-xs sm:text-sm"
+                              : "font-semibold text-[11px] sm:text-xs opacity-85"
+                          } ${getStatusTextColor(p)}`;
+                          const title = p.real_name
+                            ? `${p.name} (${getDisplayRealName(p.real_name)})`
+                            : p.name;
+
+                          return (
+                            <span key={p.id} className='inline-flex items-center gap-1 shrink-0'>
+                              {idx > 0 && (
+                                <span className='text-[#707a8a] text-xs font-bold'>·</span>
+                              )}
+                              {!isPrevRoster && p.source_url ? (
+                                <a
+                                  href={p.source_url}
+                                  target='_blank'
+                                  rel='noopener noreferrer'
+                                  className={`${className} hover:underline`}
+                                  title={title}
+                                >
+                                  {p.name}
+                                </a>
+                              ) : (
+                                <span className={className} title={title}>
+                                  {p.name}
+                                </span>
+                              )}
+                            </span>
+                          );
+                        })}
+                      </div>
 
                       {!isPrevRoster && prevTeam && prevTeam.id !== team.id && (
                         <span className='text-[9px] sm:text-[10px] font-mono px-1 sm:px-1.5 py-0.2 rounded bg-[#2b3139] text-[#929aa5] shrink-0'>
@@ -303,57 +330,6 @@ export default function TeamCard({
                     <span className='text-xs text-[#707a8a] italic font-mono'>
                       {t("vacant")}
                     </span>
-                  )}
-                </div>
-
-                {/* Status Indicator & Confidence (Binance trading style) */}
-                <div className='flex items-center gap-1.5 sm:gap-2 shrink-0'>
-                  {player && !isPrevRoster && hasActiveRumorOrConfirm && (
-                    <>
-                      {/* Status Tag */}
-                      <span
-                        className={`text-[9px] sm:text-[10px] font-bold px-1.5 sm:px-2 py-0.5 rounded font-mono ${
-                          isConfirmed
-                            ? "bg-[#0ecb81]/15 text-[#0ecb81] border border-[#0ecb81]/30"
-                            : isRumored
-                              ? "bg-[#FCD535]/15 text-[#FCD535] border border-[#FCD535]/30"
-                              : "bg-[#2b3139] text-[#929aa5]"
-                        }`}
-                      >
-                        {isConfirmed
-                          ? "CONFIRMED"
-                          : isRumored
-                            ? "RUMOR"
-                            : "STAY"}
-                      </span>
-
-                      {/* Confidence Number */}
-                      {typeof confidence === "number" && (
-                        <span
-                          className={`font-mono text-[11px] sm:text-xs font-bold ${
-                            confidence === 100
-                              ? "text-[#0ecb81]"
-                              : confidence >= 80
-                                ? "text-[#FCD535]"
-                                : "text-[#f6465d]"
-                          }`}
-                        >
-                          {confidence}%
-                        </span>
-                      )}
-
-                      {sourceUrl && (
-                        <a
-                          href={sourceUrl}
-                          target='_blank'
-                          rel='noopener noreferrer'
-                          className='text-[#707a8a] hover:text-[#FCD535] transition-colors p-1'
-                          title='Source Link'
-                        >
-                          <ExternalLink className='w-3.5 h-3.5' />
-                        </a>
-                      )}
-                    </>
                   )}
                 </div>
               </motion.div>
