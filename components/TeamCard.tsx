@@ -5,7 +5,6 @@ import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Player, Team, Coach } from "@/lib/types";
 import { useLanguage } from "./language-provider";
-import { ExternalLink } from "lucide-react";
 import { getDisplayRealName } from "@/lib/korean-romanization";
 
 const positions: Array<Player["position"]> = [
@@ -120,60 +119,33 @@ export default function TeamCard({
             <span className='w-11 text-center text-[9px] font-mono font-bold px-1 py-0.5 rounded bg-[#2b3139] text-[#FCD535] shrink-0'>
               HC
             </span>
-            <div className='flex items-center gap-2 text-[#eaecef] text-[11px] sm:text-xs min-w-0 flex-nowrap overflow-x-auto whitespace-nowrap [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]'>
+            <div className='flex items-center gap-1.5 text-[#eaecef] text-[11px] sm:text-xs min-w-0 flex-nowrap overflow-x-auto whitespace-nowrap [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]'>
               {headCoaches.length > 0 ? (
-                headCoaches.map((hc) => {
-                  const isConfirmed = hc.status === "CONFIRMED";
-                  const isRumored = hc.status === "RUMORED";
-                  const hasStatus = !isPrevRoster && (isConfirmed || isRumored);
-
+                headCoaches.map((hc, idx) => {
+                  const color =
+                    !isPrevRoster && hc.status === "CONFIRMED"
+                      ? "text-[#0ecb81]"
+                      : !isPrevRoster && hc.status === "RUMORED"
+                        ? "text-[#FCD535]"
+                        : "text-white";
+                  const cls = `font-semibold ${color}`;
                   return (
-                    <span
-                      key={hc.id}
-                      className='inline-flex items-center gap-1 font-semibold text-white'
-                    >
-                      <span>{hc.name}</span>
-                      <span className='text-[9px] sm:text-[10px] text-[#707a8a]'>
-                        (HC)
-                      </span>
-
-                      {/* Rumor / Confirmed Badge & Source */}
-                      {hasStatus && (
-                        <span className='inline-flex items-center gap-1 ml-0.5'>
-                          <span
-                            className={`text-[8px] sm:text-[9px] font-bold px-1 py-0.2 rounded font-mono ${
-                              isConfirmed
-                                ? "bg-[#0ecb81]/15 text-[#0ecb81] border border-[#0ecb81]/30"
-                                : "bg-[#FCD535]/15 text-[#FCD535] border border-[#FCD535]/30"
-                            }`}
-                          >
-                            {isConfirmed ? "CONFIRMED" : "RUMOR"}
-                          </span>
-                          {typeof hc.confidence === "number" && (
-                            <span
-                              className={`font-mono text-[9px] sm:text-[10px] font-bold ${
-                                hc.confidence === 100
-                                  ? "text-[#0ecb81]"
-                                  : hc.confidence >= 80
-                                    ? "text-[#FCD535]"
-                                    : "text-[#f6465d]"
-                              }`}
-                            >
-                              {hc.confidence}%
-                            </span>
-                          )}
-                          {hc.source_url && (
-                            <a
-                              href={hc.source_url}
-                              target='_blank'
-                              rel='noopener noreferrer'
-                              className='text-[#707a8a] hover:text-[#FCD535] transition-colors inline-block'
-                              title='Source Link'
-                            >
-                              <ExternalLink className='w-2.5 h-2.5' />
-                            </a>
-                          )}
-                        </span>
+                    <span key={hc.id} className='inline-flex items-center gap-1 shrink-0'>
+                      {idx > 0 && (
+                        <span className='text-[#707a8a] text-xs font-bold'>·</span>
+                      )}
+                      {!isPrevRoster && hc.source_url ? (
+                        <a
+                          href={hc.source_url}
+                          target='_blank'
+                          rel='noopener noreferrer'
+                          className={`${cls} hover:underline`}
+                          title={hc.name}
+                        >
+                          {hc.name}
+                        </a>
+                      ) : (
+                        <span className={cls}>{hc.name}</span>
                       )}
                     </span>
                   );
@@ -189,58 +161,36 @@ export default function TeamCard({
             <span className='w-11 text-center text-[9px] font-mono font-bold px-1 py-0.5 rounded bg-[#2b3139]/70 text-[#929aa5] shrink-0'>
               COACH
             </span>
-            <div className='flex items-center gap-2 text-[#eaecef] text-[11px] sm:text-xs min-w-0 flex-nowrap overflow-x-auto whitespace-nowrap [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]'>
+            <div className='flex items-center gap-1.5 text-[#eaecef] text-[11px] sm:text-xs min-w-0 flex-nowrap overflow-x-auto whitespace-nowrap [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]'>
               {subCoaches.length > 0 ? (
-                subCoaches.map((sc) => {
-                const isConfirmed = sc.status === "CONFIRMED";
-                const isRumored = sc.status === "RUMORED";
-                const hasStatus = !isPrevRoster && (isConfirmed || isRumored);
-
-                return (
-                  <span
-                    key={sc.id}
-                    className='inline-flex items-center gap-1 text-[#929aa5]'
-                  >
-                    <span>{sc.name}</span>
-                    {hasStatus && (
-                      <span className='inline-flex items-center gap-1 ml-0.5'>
-                        <span
-                          className={`text-[8px] sm:text-[9px] font-bold px-1 py-0.2 rounded font-mono ${
-                            isConfirmed
-                              ? "bg-[#0ecb81]/15 text-[#0ecb81] border border-[#0ecb81]/30"
-                              : "bg-[#FCD535]/15 text-[#FCD535] border border-[#FCD535]/30"
-                          }`}
+                subCoaches.map((sc, idx) => {
+                  const color =
+                    !isPrevRoster && sc.status === "CONFIRMED"
+                      ? "text-[#0ecb81]"
+                      : !isPrevRoster && sc.status === "RUMORED"
+                        ? "text-[#FCD535]"
+                        : "text-[#929aa5]";
+                  const cls = `font-medium ${color}`;
+                  return (
+                    <span key={sc.id} className='inline-flex items-center gap-1 shrink-0'>
+                      {idx > 0 && (
+                        <span className='text-[#707a8a] text-xs font-bold'>·</span>
+                      )}
+                      {!isPrevRoster && sc.source_url ? (
+                        <a
+                          href={sc.source_url}
+                          target='_blank'
+                          rel='noopener noreferrer'
+                          className={`${cls} hover:underline`}
+                          title={sc.name}
                         >
-                          {isConfirmed ? "CONFIRMED" : "RUMOR"}
-                        </span>
-                        {typeof sc.confidence === "number" && (
-                          <span
-                            className={`font-mono text-[9px] sm:text-[10px] font-bold ${
-                              sc.confidence === 100
-                                ? "text-[#0ecb81]"
-                                : sc.confidence >= 80
-                                  ? "text-[#FCD535]"
-                                  : "text-[#f6465d]"
-                            }`}
-                          >
-                            {sc.confidence}%
-                          </span>
-                        )}
-                        {sc.source_url && (
-                          <a
-                            href={sc.source_url}
-                            target='_blank'
-                            rel='noopener noreferrer'
-                            className='text-[#707a8a] hover:text-[#FCD535] transition-colors inline-block'
-                            title='Source Link'
-                          >
-                            <ExternalLink className='w-2.5 h-2.5' />
-                          </a>
-                        )}
-                      </span>
-                    )}
-                  </span>
-                );
+                          {sc.name}
+                        </a>
+                      ) : (
+                        <span className={cls}>{sc.name}</span>
+                      )}
+                    </span>
+                  );
                 })
               ) : (
                 <span className='text-[#707a8a] font-mono text-[10px]'>-</span>
@@ -256,9 +206,6 @@ export default function TeamCard({
           {positions.map((pos) => {
             const posPlayers = playersByPos.get(pos) || [];
             const player = posPlayers[0];
-            const prevTeam = player?.current_team_id
-              ? allTeams.find((t) => t.id === player.current_team_id)
-              : undefined;
 
             const getStatusTextColor = (p: Player) => {
               if (isPrevRoster) return "text-white";
@@ -319,12 +266,6 @@ export default function TeamCard({
                           );
                         })}
                       </div>
-
-                      {!isPrevRoster && prevTeam && prevTeam.id !== team.id && (
-                        <span className='text-[9px] sm:text-[10px] font-mono px-1 sm:px-1.5 py-0.2 rounded bg-[#2b3139] text-[#929aa5] shrink-0'>
-                          ex-{prevTeam.short_name}
-                        </span>
-                      )}
                     </div>
                   ) : (
                     <span className='text-xs text-[#707a8a] italic font-mono'>
